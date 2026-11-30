@@ -167,6 +167,7 @@ properties:
             - copy
             - move
             - transform
+            - render
             - markdown
             - graph
             - definedBy
@@ -391,7 +392,9 @@ properties:
         - if:
             properties:
               action:
-                const: markdown
+                enum:
+                  - render
+                  - markdown  # Deprecated alias for render
           then:
             allOf:
               - $ref: '#/definitions/bulk_file_operation'

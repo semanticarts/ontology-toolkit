@@ -464,7 +464,11 @@ emitted as a `INFO`-level log message prior to the execution of the action.
       for databases which require it.
 
 ##### Utility Actions
-- `markdown` transforms a `.md` file referenced in `source` into an HTML output specified in `target`.
+- `render` transforms a Markdown file referenced in `source` into an HTML output specified in `target`. If no `rename`
+  specification is provided, `.md` files will be renamed into `.html` files of the same name.
+  > **Deprecated:** this action was previously named `markdown`. The `markdown` name is still
+  > accepted as an alias for `render`, but logs a deprecation warning and will be removed in a
+  > future release. Please update bundle definitions to use `render`.
 - `graph` reads RDF files provided via the `source` and `includes`/`excludes` options and generates a graphical
   representation of the ontology, as in the `graphic` sub-command described above. Both `.dot` and
   `.png` outputs are written to the directory specified in the `target` option, and `title` and 
