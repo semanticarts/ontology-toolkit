@@ -3,7 +3,7 @@ variables:
   input: "tests/bundle"
   output: "tests/bundle"
 actions:
-- action: "markdown"
+- action: "render"
   message: "Formatting with renamed links."
   source: "{input}/Links.md"
   target: "{output}/Links.html"
