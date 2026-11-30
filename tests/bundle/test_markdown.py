@@ -6,7 +6,8 @@ from glob import glob
 from os.path import basename
 
 
-def test_markdown_table(tmp_path):
+def test_markdown_table(tmp_path, caplog):
+    # markdown.yaml uses the deprecated 'markdown' alias for 'render'
     onto_tool.main([
         'bundle', '-v', 'output', f'{tmp_path}',
         'tests/bundle/markdown.yaml'
@@ -14,6 +15,7 @@ def test_markdown_table(tmp_path):
 
     html_text = open(f'{tmp_path}/Table.html').read()
     assert '<table' in html_text.lower()
+    assert "'markdown' bundle action is deprecated" in caplog.text
 
 
 def test_markdown_bulk(tmp_path):

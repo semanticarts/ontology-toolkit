@@ -392,7 +392,14 @@ def __bundle_move__(action, variables):
 
 @register(name="markdown")
 def __bundle_markdown__(action, variables):
-    logging.debug('Markdown %s', action)
+    """Deprecated alias for the 'render' action."""
+    logging.warning("The 'markdown' bundle action is deprecated, use 'render' instead")
+    __bundle_render__(action, variables)
+
+
+@register(name="render")
+def __bundle_render__(action, variables):
+    logging.debug('Render %s', action)
     # The default rename is *.md -> *.html
     if 'rename' not in action:
         action['rename'] = {'from': "(.*)\\.md", 'to': "\\g<1>.html"}
