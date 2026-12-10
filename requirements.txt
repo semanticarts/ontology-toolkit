@@ -18,5 +18,5 @@ pyrsistent>=0.20.0
 setuptools>=69.0.2
 pytest~=9.2.0
 pytest-cov~=7.1.0
-SPARQLWrapper~=1.8.4
+SPARQLWrapper>=2.0.0
 sparql-endpoint-fixture>=2.0.0
