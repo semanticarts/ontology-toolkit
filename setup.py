@@ -25,7 +25,7 @@ setuptools.setup(
         'pyyaml>=6.0.3',
         'requests>=2.34.2',
         'jsonschema>=3.2.0',
-        'SPARQLWrapper~=1.8.4',
+        'SPARQLWrapper>=2.0.0',
         'pyshacl~=0.19.0'
     ],
     tests_require=[
