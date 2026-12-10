@@ -30,7 +30,8 @@ setuptools.setup(
     ],
     tests_require=[
         'pytest~=9.2.0',
-        'pytest-cov~=7.1.0'
+        'pytest-cov~=7.1.0',
+        'sparql-endpoint-fixture>=2.0.0'
     ],
     classifiers=[
         "Development Status :: 5 - Production/Stable",
