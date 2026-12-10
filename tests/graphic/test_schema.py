@@ -74,8 +74,8 @@ def test_remote_instance(tmp_path, sparql_endpoint):
     (instance_graph,) = pydot.graph_from_dot_file(f'{tmp_path}/test_schema.dot')
     edges = list(sorted((e.get_source(), e.get_destination()) for e in instance_graph.get_edges()))
     assert edges == [
-        ('Domain', 'Upper'),
-        ('Instances', 'Domain')
+        ('"Domain"', '"Upper"'),
+        ('"Instances"', '"Domain"')
     ]
 
 
@@ -96,6 +96,6 @@ def test_remote_graphs(tmp_path, sparql_endpoint):
     (instance_graph,) = pydot.graph_from_dot_file(f'{tmp_path}/test_schema.dot')
     edges = list(sorted((e.get_source(), e.get_destination()) for e in instance_graph.get_edges()))
     assert edges == [
-        ('Domain', 'Upper'),
-        ('Instances', 'Domain')
+        ('"Domain"', '"Upper"'),
+        ('"Instances"', '"Domain"')
     ]
