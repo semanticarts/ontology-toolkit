@@ -4,8 +4,6 @@ Maintain version and dependency info in RDF ontologies.
 
 ## Installation
 
-## Easy Install
-
 To install the most recent released version of the toolkit use `pip install onto-tool`.
 
 ### Linux: externally-managed-environment
@@ -26,7 +24,7 @@ export PATH="$PATH:~/.local/bin"
 
 For additional information see https://peps.python.org/pep-0668/ and https://stackoverflow.com/a/75722775.
 
-## Development Install
+### Development Install
 
 To experiment with unreleased features currently in development, clone this repo and navigate to the installed directory. It is recommended to use a virtual environment to isolate dependencies:
 
@@ -47,6 +45,8 @@ python -m pip install -e .
 ```
 
 The virtual environment keeps the project dependencies separate from your system Python. When you're done working, deactivate it with `deactivate`. To resume work later, activate it again with `source venv/bin/activate`.
+
+## Usage
 
 ```
 $ onto_tool -h
