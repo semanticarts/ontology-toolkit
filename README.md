@@ -28,8 +28,25 @@ For additional information see https://peps.python.org/pep-0668/ and https://sta
 
 ## Development Install
 
-To experiment with unreleased features currently in development, clone this repo and navigate to the installed directory.  Run `python -m setup install`, which
-will install the `onto_tool` command and all its dependencies into your environment.
+To experiment with unreleased features currently in development, clone this repo and navigate to the installed directory. It is recommended to use a virtual environment to isolate dependencies:
+
+```bash
+# Clone the repository
+git clone https://github.com/semanticarts/ontology-toolkit.git
+cd ontology-toolkit
+
+# Create and activate a virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Install the package in development mode
+python -m setup install
+```
+
+The virtual environment keeps the project dependencies separate from your system Python. When you're done working, deactivate it with `deactivate`. To resume work later, activate it again with `source venv/bin/activate`.
 
 ```
 $ onto_tool -h
