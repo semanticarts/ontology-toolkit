@@ -14,6 +14,8 @@ setuptools.setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/semanticarts/ontology-toolkit",
+    license_expression="Apache-2.0",
+    license_files=["LICENSE"],
     packages=setuptools.find_packages(),
     install_requires=[
         'pyparsing>=3.1.0',
@@ -28,15 +30,9 @@ setuptools.setup(
         'SPARQLWrapper>=2.0.0',
         'pyshacl~=0.40.2'
     ],
-    tests_require=[
-        'pytest~=9.2.0',
-        'pytest-cov~=7.1.0',
-        'sparql-endpoint-fixture>=2.0.0'
-    ],
     classifiers=[
         "Development Status :: 5 - Production/Stable",
         "Programming Language :: Python :: 3",
-        "License :: OSI Approved :: Apache Software License",
         "Operating System :: OS Independent",
     ],
     package_data={

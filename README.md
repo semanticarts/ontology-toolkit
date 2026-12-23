@@ -40,10 +40,10 @@ python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # Install dependencies
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
 # Install the package in development mode
-python -m setup install
+python -m pip install -e .
 ```
 
 The virtual environment keeps the project dependencies separate from your system Python. When you're done working, deactivate it with `deactivate`. To resume work later, activate it again with `source venv/bin/activate`.
