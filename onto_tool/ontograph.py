@@ -197,28 +197,8 @@ class OntoGraf:
     def gather_schema_info_from_files(self):
         """Load schema data from local ontology."""
         self.node_data = {}
-        ontology_files = []
-        ontology_graphs = {}
-        deferred = []
-        for file_path in self.files:
-            filename = os.path.basename(file_path)
-            logging.debug('Parsing %s for documentation', filename)
-            graph = Graph()
-            graph.parse(file_path, format=guess_format(file_path))
-
-            ontology = next(graph.subjects(RDF.type, OWL.Ontology), None)
-            if ontology is None:
-                deferred.append((file_path, graph))
-            else:
-                ontology_files.append((filename, ontology, graph))
-                ontology_graphs.setdefault(ontology, graph)
-
-        # A file without its own ontology declaration can be a fragment of
-        # another input. Resolve its entities after all declarations are known.
-        for file_path, graph in deferred:
-            self.__merge_schema_fragment(file_path, graph, ontology_graphs)
-
-        for filename, ontology, graph in ontology_files:
+        ontology_graphs, declaration_files = self.__collect_local_schema_graphs()
+        for ontology, graph in ontology_graphs.items():
             ontology_name = self.__strip_uri(ontology)
             class_uris = [c for c in graph.subjects(RDF.type, OWL.Class)
                           if not isinstance(c, BNode) or self.show_bnode_subjects]
@@ -244,9 +224,11 @@ class OntoGraf:
             imports = [self.__strip_uri(c)
                        for c in graph.objects(ontology, OWL.imports)]
 
-            self.node_data[filename] = {
+            self.node_data[str(ontology)] = {
                 "ontology": ontology,
                 "ontologyName": ontology_name,
+                "filename": _record_text(", ".join(sorted(
+                    os.path.basename(path) for path in declaration_files[ontology]))),
                 "classesList": "\\l".join(classes),
                 "obj_propertiesList": "\\l".join(obj_props),
                 "data_propertiesList": "\\l".join(data_props),
@@ -256,29 +238,110 @@ class OntoGraf:
             }
         return self.node_data
 
-    def __merge_schema_fragment(self, file_path, graph, ontology_graphs):
-        """Associate entities from an ontology fragment with declared ontologies."""
-        entities = set(graph.subjects(RDF.type)) | set(graph.subjects(RDFS.isDefinedBy))
-        entities = {entity for entity in entities
-                    if not isinstance(entity, BNode) or self.show_bnode_subjects}
-        if not entities:
-            logging.warning('%s: no owl:Ontology declaration or entities with rdfs:isDefinedBy found',
-                            file_path)
-        for entity in sorted(entities, key=str):
-            definitions = set(graph.objects(entity, RDFS.isDefinedBy))
-            if not definitions:
-                logging.warning('%s: %s has no rdfs:isDefinedBy; '
-                                'no owl:Ontology declaration found, omitting entity',
-                                file_path, entity)
-                continue
-            for ontology in sorted(definitions, key=str):
-                if ontology in ontology_graphs:
-                    for triple in graph.triples((entity, None, None)):
-                        ontology_graphs[ontology].add(triple)
-                else:
-                    logging.warning('%s: %s references %s via rdfs:isDefinedBy, '
-                                    'but no owl:Ontology declaration was found in the inputs',
-                                    file_path, entity, ontology)
+    def __collect_local_schema_graphs(self):
+        """Partition local RDF by ontology, resolving references across inputs."""
+        combined = Graph()
+        source_files = defaultdict(set)
+        type_files = defaultdict(set)
+        file_ontologies = {}
+        declaration_files = defaultdict(set)
+        entities = {}
+        for file_path in self.files:
+            logging.debug('Parsing %s for documentation', os.path.basename(file_path))
+            graph = Graph()
+            graph.parse(file_path, format=guess_format(file_path))
+            declarations = set(graph.subjects(RDF.type, OWL.Ontology))
+            file_ontologies[file_path] = declarations
+            for ontology in declarations:
+                declaration_files[ontology].add(file_path)
+            # Preserve the order in which the original schema loader sees
+            # typed entities, including blank nodes within a single file.
+            for entity in graph.subjects(RDF.type):
+                entities.setdefault(entity, None)
+            for entity in graph.subjects(RDFS.isDefinedBy):
+                entities.setdefault(entity, None)
+            for triple in graph:
+                combined.add(triple)
+                source_files[triple[0]].add(file_path)
+                if triple[1] == RDF.type:
+                    type_files[triple[0]].add(file_path)
+
+        # Use full ontology identifiers rather than filenames as keys. Multiple
+        # declaring files for one ontology contribute to a single graph.
+        ontology_graphs = {ontology: Graph()
+                           for ontology in sorted(declaration_files, key=str)}
+        version_owners = defaultdict(set)
+        for ontology in ontology_graphs:
+            for version in combined.objects(ontology, OWL.versionIRI):
+                version_owners[version].add(ontology)
+
+        issues = defaultdict(list)
+        files_with_entities = set()
+        for entity in entities:
+            paths = source_files[entity]
+            visible = not isinstance(entity, BNode) or self.show_bnode_subjects
+            if visible:
+                files_with_entities.update(paths)
+
+            if entity in ontology_graphs:
+                # The declaration and imports belong to this ontology alone.
+                owners = {entity}
+                unknown = set()
+            else:
+                definitions = set(combined.objects(entity, RDFS.isDefinedBy))
+                owners, unknown = set(), set()
+                for definition in definitions:
+                    if definition in ontology_graphs:
+                        owners.add(definition)
+                    elif len(version_owners[definition]) == 1:
+                        # The export/update commands support versioned
+                        # rdfs:isDefinedBy values; resolve only unique aliases.
+                        owners.update(version_owners[definition])
+                    else:
+                        unknown.add(definition)
+                retained_containing = False
+                if not owners:
+                    # Preserve the original membership of a typed entity in
+                    # a uniquely declaring file, even if its explicit reference
+                    # cannot be resolved. Do not guess for undeclared fragments
+                    # or mixed files; annotation-only files provide no ownership.
+                    candidates = set().union(*(file_ontologies[path] for path in type_files[entity]))
+                    owners = candidates if len(candidates) == 1 else set()
+                    retained_containing = bool(owners)
+                if visible and unknown:
+                    detail = (f"{entity}: unmatched rdfs:isDefinedBy "
+                              + ", ".join(sorted(map(str, unknown))))
+                    if retained_containing:
+                        detail += f"; retaining containing ontology {next(iter(owners))}"
+                    for path in paths:
+                        issues[path].append(detail)
+                elif visible and not owners:
+                    for path in paths:
+                        issues[path].append(
+                            f"{entity}: no rdfs:isDefinedBy and no unique owl:Ontology")
+
+            # Merge only the subject's triples, not the entire source graph.
+            # A subject may have explicit membership in more than one ontology.
+            for ontology in owners:
+                for triple in combined.triples((entity, None, None)):
+                    ontology_graphs[ontology].add(triple)
+
+        for file_path, declarations in file_ontologies.items():
+            if not declarations and file_path not in files_with_entities:
+                issues[file_path].append('no owl:Ontology declaration or schema entities found')
+        for file_path, problems in issues.items():
+            # Avoid one warning per entity in a large undeclared input.
+            details = "; ".join(problems[:10])
+            if len(problems) > 10:
+                details += f"; and {len(problems) - 10} more"
+            logging.warning(
+                '%s: unresolved schema information (%s). Unassociated entities '
+                'are omitted; the remaining schema will render. Declare the ontology '
+                'with "<ontology-iri> a owl:Ontology" in an input file, and use '
+                '"rdfs:isDefinedBy <ontology-iri>" to associate entities when needed.',
+                file_path, details)
+
+        return ontology_graphs, declaration_files
 
     def gather_schema_info_from_repo(self):
         """Load schema data from SPARQL endpoint."""
@@ -422,7 +485,7 @@ class OntoGraf:
                     node = pydot.Node(_dot_id(ontology_name))
                 else:
                     ontology_info = "{{{}\\l\\l{}|{}|{}|{}|{}|{}}}".format(
-                        file,
+                        file_data.get("filename", file),
                         ontology_name,
                         file_data["classesList"],
                         file_data["obj_propertiesList"],
