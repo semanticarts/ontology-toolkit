@@ -49,10 +49,6 @@ def _record_text(text: str) -> str:
     return re.sub(r'([{}|<>])', r'\\\1', text)
 
 
-class MissingOntologyError(ValueError):
-    """A local input file lacks the declaration needed for a schema graphic."""
-
-
 class OntoGraf:
     """Generates schema or instance graphs."""
 
@@ -201,6 +197,9 @@ class OntoGraf:
     def gather_schema_info_from_files(self):
         """Load schema data from local ontology."""
         self.node_data = {}
+        ontology_files = []
+        ontology_graphs = {}
+        deferred = []
         for file_path in self.files:
             filename = os.path.basename(file_path)
             logging.debug('Parsing %s for documentation', filename)
@@ -209,9 +208,17 @@ class OntoGraf:
 
             ontology = next(graph.subjects(RDF.type, OWL.Ontology), None)
             if ontology is None:
-                raise MissingOntologyError(
-                    f"{file_path}: no owl:Ontology declaration found; "
-                    "declare the ontology IRI as an owl:Ontology to generate a schema graphic.")
+                deferred.append((file_path, graph))
+            else:
+                ontology_files.append((filename, ontology, graph))
+                ontology_graphs.setdefault(ontology, graph)
+
+        # A file without its own ontology declaration can be a fragment of
+        # another input. Resolve its entities after all declarations are known.
+        for file_path, graph in deferred:
+            self.__merge_schema_fragment(file_path, graph, ontology_graphs)
+
+        for filename, ontology, graph in ontology_files:
             ontology_name = self.__strip_uri(ontology)
             class_uris = [c for c in graph.subjects(RDF.type, OWL.Class)
                           if not isinstance(c, BNode) or self.show_bnode_subjects]
@@ -248,6 +255,30 @@ class OntoGraf:
                 "imports": imports
             }
         return self.node_data
+
+    def __merge_schema_fragment(self, file_path, graph, ontology_graphs):
+        """Associate entities from an ontology fragment with declared ontologies."""
+        entities = set(graph.subjects(RDF.type)) | set(graph.subjects(RDFS.isDefinedBy))
+        entities = {entity for entity in entities
+                    if not isinstance(entity, BNode) or self.show_bnode_subjects}
+        if not entities:
+            logging.warning('%s: no owl:Ontology declaration or entities with rdfs:isDefinedBy found',
+                            file_path)
+        for entity in sorted(entities, key=str):
+            definitions = set(graph.objects(entity, RDFS.isDefinedBy))
+            if not definitions:
+                logging.warning('%s: %s has no rdfs:isDefinedBy; '
+                                'no owl:Ontology declaration found, omitting entity',
+                                file_path, entity)
+                continue
+            for ontology in sorted(definitions, key=str):
+                if ontology in ontology_graphs:
+                    for triple in graph.triples((entity, None, None)):
+                        ontology_graphs[ontology].add(triple)
+                else:
+                    logging.warning('%s: %s references %s via rdfs:isDefinedBy, '
+                                    'but no owl:Ontology declaration was found in the inputs',
+                                    file_path, entity, ontology)
 
     def gather_schema_info_from_repo(self):
         """Load schema data from SPARQL endpoint."""

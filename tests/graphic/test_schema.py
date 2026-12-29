@@ -1,3 +1,4 @@
+import logging
 import re
 
 from onto_tool import onto_tool
@@ -23,13 +24,77 @@ def test_local_instance(tmp_path):
     ]
 
 
-def test_missing_ontology_declaration(tmp_path):
-    source = tmp_path / 'undeclared.ttl'
-    source.write_text('<urn:example:A> a <http://www.w3.org/2002/07/owl#Class> .')
-    with pytest.raises(ValueError) as error:
-        onto_tool.main(['graphic', '--schema', '--no-image', str(source)])
-    assert str(source) in str(error.value)
-    assert 'owl:Ontology' in str(error.value)
+_PREFIXES = """
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix : <http://example.com/> .
+"""
+
+
+def _schema_file(tmp_path, name, content):
+    path = tmp_path / name
+    path.write_text(_PREFIXES + content)
+    return str(path)
+
+
+def _render_schema(tmp_path, *files):
+    output = tmp_path / 'split_schema'
+    onto_tool.main(['graphic', '--schema', '--no-image', '-o', str(output), *files])
+    (schema_graph,) = pydot.graph_from_dot_file(f'{output}.dot')
+    return schema_graph
+
+
+@pytest.mark.parametrize('fragment_first', [False, True])
+def test_split_ontology_definition(tmp_path, caplog, fragment_first):
+    ontology = _schema_file(tmp_path, 'ontology.ttl', """
+        :A a owl:Ontology; owl:imports :B .
+        :Existing a owl:Class .
+        :B rdfs:label "Imported ontology" .
+    """)
+    fragment = _schema_file(tmp_path, 'entities.ttl', """
+        :New a owl:Class; rdfs:isDefinedBy :A; rdfs:label "New class" .
+        :prop a owl:ObjectProperty; rdfs:isDefinedBy :A .
+        :value a owl:DatatypeProperty; rdfs:isDefinedBy :A .
+        :annotation a owl:AnnotationProperty; rdfs:isDefinedBy :A .
+        :individual a :New; rdfs:isDefinedBy :A .
+    """)
+    files = [fragment, ontology] if fragment_first else [ontology, fragment]
+    graph = _render_schema(tmp_path, *files)
+    (node,) = graph.get_node('"A"')
+    fields = node.get('label').strip('"')[1:-1].split('|')
+    assert set(fields[1].split('\\l')) == {'Existing', 'New class'}
+    assert fields[2:6] == ['prop', 'value', 'annotation', 'individual']
+    assert [(e.get_source(), e.get_destination()) for e in graph.get_edges()] == [('"A"', '"B"')]
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_fragment_with_multiple_ontologies_and_unresolved_entities(tmp_path, caplog):
+    fragment = _schema_file(tmp_path, 'entities.ttl', """
+        :ClassA a owl:Class; rdfs:isDefinedBy :A .
+        :ClassB a owl:Class; rdfs:isDefinedBy :B .
+        :Orphan a owl:Class .
+        :Missing a owl:Class; rdfs:isDefinedBy :MissingOntology .
+    """)
+    onto_a = _schema_file(tmp_path, 'a.ttl', ':A a owl:Ontology .')
+    onto_b = _schema_file(tmp_path, 'b.ttl', ':B a owl:Ontology .')
+    graph = _render_schema(tmp_path, fragment, onto_a, onto_b)
+    (a,) = graph.get_node('"A"')
+    (b,) = graph.get_node('"B"')
+    assert a.get('label').strip('"')[1:-1].split('|')[1] == 'ClassA'
+    assert b.get('label').strip('"')[1:-1].split('|')[1] == 'ClassB'
+    assert fragment in caplog.text
+    assert 'owl:Ontology' in caplog.text
+    assert 'rdfs:isDefinedBy' in caplog.text
+    assert 'Orphan' in caplog.text
+    assert 'MissingOntology' in caplog.text
+
+
+def test_missing_ontology_declaration(tmp_path, caplog):
+    source = _schema_file(tmp_path, 'undeclared.ttl', ':Orphan a owl:Class .')
+    graph = _render_schema(tmp_path, source)
+    assert not graph.get_node('"Orphan"')
+    assert source in caplog.text
+    assert 'owl:Ontology' in caplog.text
 
 
 def test_urn_imports(tmp_path):
