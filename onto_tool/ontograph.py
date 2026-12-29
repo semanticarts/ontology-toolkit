@@ -49,6 +49,10 @@ def _record_text(text: str) -> str:
     return re.sub(r'([{}|<>])', r'\\\1', text)
 
 
+class MissingOntologyError(ValueError):
+    """A local input file lacks the declaration needed for a schema graphic."""
+
+
 class OntoGraf:
     """Generates schema or instance graphs."""
 
@@ -203,7 +207,11 @@ class OntoGraf:
             graph = Graph()
             graph.parse(file_path, format=guess_format(file_path))
 
-            ontology = next(graph.subjects(RDF.type, OWL.Ontology))
+            ontology = next(graph.subjects(RDF.type, OWL.Ontology), None)
+            if ontology is None:
+                raise MissingOntologyError(
+                    f"{file_path}: no owl:Ontology declaration found; "
+                    "declare the ontology IRI as an owl:Ontology to generate a schema graphic.")
             ontology_name = self.__strip_uri(ontology)
             class_uris = [c for c in graph.subjects(RDF.type, OWL.Class)
                           if not isinstance(c, BNode) or self.show_bnode_subjects]

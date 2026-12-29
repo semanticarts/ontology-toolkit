@@ -14,7 +14,7 @@ import onto_tool
 
 from .bundle import bundle_ontology
 from .command_line import configure_arg_parser
-from .ontograph import OntoGraf
+from .ontograph import MissingOntologyError, OntoGraf
 from .utils import isfile, expand_file_ref, perform_export, find_single_ontology, \
                    add_defined_by, parse_rdf, strip_versions
 
@@ -324,4 +324,7 @@ def main(arguments):
 
 def run_tool():
     """Entry point for executable script."""
-    main(sys.argv[1:] if len(sys.argv) > 1 else ['-h'])
+    try:
+        main(sys.argv[1:] if len(sys.argv) > 1 else ['-h'])
+    except MissingOntologyError as error:
+        sys.exit(str(error))

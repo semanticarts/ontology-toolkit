@@ -2,6 +2,7 @@ import re
 
 from onto_tool import onto_tool
 import pydot
+import pytest
 
 
 def test_local_instance(tmp_path):
@@ -20,6 +21,15 @@ def test_local_instance(tmp_path):
         ('"Domain"', '"Upper"'),
         ('"Instances"', '"Domain"')
     ]
+
+
+def test_missing_ontology_declaration(tmp_path):
+    source = tmp_path / 'undeclared.ttl'
+    source.write_text('<urn:example:A> a <http://www.w3.org/2002/07/owl#Class> .')
+    with pytest.raises(ValueError) as error:
+        onto_tool.main(['graphic', '--schema', '--no-image', str(source)])
+    assert str(source) in str(error.value)
+    assert 'owl:Ontology' in str(error.value)
 
 
 def test_urn_imports(tmp_path):
